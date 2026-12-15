@@ -1,4 +1,3 @@
-
 name: Build Biz Flow APK
 
 on:
@@ -32,11 +31,18 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Restore debug keystore for Firebase SHA-1
+      - name: Create Debug Keystore
         run: |
-          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          fi
+          keytool -genkeypair \
+            -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
@@ -49,6 +55,7 @@ jobs:
         with:
           name: BizFlow-APK
           path: BizFlow.apk
+          if-no-files-found: error
 
       - name: Publish Direct APK Release
         continue-on-error: true
@@ -58,5 +65,7 @@ jobs:
           if gh release view latest-apk >/dev/null 2>&1; then
             gh release upload latest-apk BizFlow.apk --clobber
           else
-            gh release create latest-apk BizFlow.apk --title "Biz Flow APK" --notes "Latest Biz Flow Android APK build"
+            gh release create latest-apk BizFlow.apk \
+              --title "Biz Flow APK" \
+              --notes "Latest Biz Flow Android APK build"
           fi
