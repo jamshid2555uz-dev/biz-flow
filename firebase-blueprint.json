@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated business owner profile and app preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address." },
+        "photoUrl": { "type": "string", "description": "Profile avatar URL." },
+        "preferredLanguage": { "type": "string", "enum": ["uz", "ru", "en"], "description": "Active UI language code." },
+        "activeBusinessId": { "type": "string", "description": "Currently selected business document ID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Tenant business workspace owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Business display name." },
+        "businessType": {
+          "type": "string",
+          "enum": ["RETAIL_SHOP", "CLEANING", "BARBERSHOP", "BEAUTY_SALON", "WORKSHOP", "TUTORING", "FREELANCE", "OTHER"],
+          "description": "Business category."
+        },
+        "phone": { "type": "string", "description": "Business contact phone number." },
+        "currency": { "type": "string", "enum": ["UZS", "USD", "RUB", "EUR"], "description": "Primary currency code." },
+        "language": { "type": "string", "enum": ["uz", "ru", "en"], "description": "Business default language code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["ownerId", "name", "businessType", "phone", "currency", "language", "createdAt", "updatedAt"]
+    },
+    "Membership": {
+      "title": "Membership",
+      "description": "Maps a user to a business with an access role.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "description": "Target business ID." },
+        "userId": { "type": "string", "description": "Member Firebase Auth UID." },
+        "role": { "type": "string", "enum": ["OWNER"], "description": "Role within the business." },
+        "status": { "type": "string", "enum": ["ACTIVE"], "description": "Membership status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["businessId", "userId", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer record scoped to a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "description": "Owning business ID." },
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Customer full name." },
+        "phone": { "type": "string", "description": "Customer phone number." },
+        "notes": { "type": "string", "description": "Optional notes about the customer." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["businessId", "ownerId", "name", "phone", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order or service job scoped to a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "description": "Owning business ID." },
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "customerId": { "type": "string", "description": "Linked customer document ID." },
+        "customerName": { "type": "string", "description": "Customer name snapshot." },
+        "serviceName": { "type": "string", "description": "Service or product name." },
+        "unitPrice": { "type": "number", "description": "Unit price." },
+        "quantity": { "type": "integer", "description": "Order quantity." },
+        "totalAmount": { "type": "number", "description": "Total order value (unitPrice * quantity)." },
+        "paidAmount": { "type": "number", "description": "Total cash paid so far for this order." },
+        "remainingAmount": { "type": "number", "description": "Outstanding customer debt on this order." },
+        "status": { "type": "string", "enum": ["NEW", "IN_PROGRESS", "COMPLETED", "CANCELLED"], "description": "Order workflow status." },
+        "orderDateMillis": { "type": "integer", "description": "Order creation date in epoch millis." },
+        "dueDateMillis": { "type": "integer", "description": "Order due date in epoch millis." },
+        "notes": { "type": "string", "description": "Optional order notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "businessId",
+        "ownerId",
+        "customerId",
+        "customerName",
+        "serviceName",
+        "unitPrice",
+        "quantity",
+        "totalAmount",
+        "paidAmount",
+        "remainingAmount",
+        "status",
+        "orderDateMillis",
+        "dueDateMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "Actual cash inflow or expense entry scoped to a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "description": "Owning business ID." },
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "type": { "type": "string", "enum": ["INCOME", "EXPENSE"], "description": "Cash flow direction." },
+        "amount": { "type": "number", "description": "Transaction amount." },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "CARD", "TRANSFER", "OTHER"], "description": "Payment method." },
+        "transactionDateMillis": { "type": "integer", "description": "Transaction date in epoch millis." },
+        "orderId": { "type": "string", "description": "Optional linked order ID." },
+        "orderTitle": { "type": "string", "description": "Optional linked order service title." },
+        "customerName": { "type": "string", "description": "Optional customer name." },
+        "category": { "type": "string", "description": "Optional expense/income category." },
+        "notes": { "type": "string", "description": "Optional transaction note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "businessId",
+        "ownerId",
+        "type",
+        "amount",
+        "paymentMethod",
+        "transactionDateMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Business follow-up, order deadline, or payment reminder.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "description": "Owning business ID." },
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "type": { "type": "string", "enum": ["ORDER_DUE", "CUSTOMER_FOLLOW_UP", "PAYMENT_DUE"], "description": "Reminder category." },
+        "title": { "type": "string", "description": "Reminder headline." },
+        "notes": { "type": "string", "description": "Optional reminder details." },
+        "remindAtMillis": { "type": "integer", "description": "Target reminder timestamp in epoch millis." },
+        "completed": { "type": "boolean", "description": "Whether the reminder has been completed." },
+        "orderId": { "type": "string", "description": "Optional linked order ID." },
+        "customerId": { "type": "string", "description": "Optional linked customer ID." },
+        "customerName": { "type": "string", "description": "Optional customer name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "businessId",
+        "ownerId",
+        "type",
+        "title",
+        "remindAtMillis",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles keyed by Firebase Auth UID."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Business profiles owned by authenticated users."
+    },
+    "/memberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/Membership" },
+      "description": "User-to-business membership records keyed by {businessId}_{userId}."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Business customers isolated by businessId and ownerId."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Business orders isolated by businessId and ownerId."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "Business financial cash inflows and expenses isolated by businessId and ownerId."
+    },
+    "/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "Business reminders isolated by businessId and ownerId."
+    }
+  }
+}

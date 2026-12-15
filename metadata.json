@@ -1,0 +1,6 @@
+{
+  "name": "Biz Flow",
+  "description": "Multilingual small business management app for orders, customers, finance, and reminders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

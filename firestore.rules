@@ -1,0 +1,376 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['uz', 'ru', 'en'];
+    }
+
+    function isValidCurrency(cur) {
+      return cur is string && cur in ['UZS', 'USD', 'RUB', 'EUR'];
+    }
+
+    function isValidBusinessType(t) {
+      return t is string && t in [
+        'RETAIL_SHOP', 'CLEANING', 'BARBERSHOP', 'BEAUTY_SALON',
+        'WORKSHOP', 'TUTORING', 'FREELANCE', 'OTHER'
+      ];
+    }
+
+    function isValidOrderStatus(s) {
+      return s is string && s in ['NEW', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
+    }
+
+    function isValidTransactionType(t) {
+      return t is string && t in ['INCOME', 'EXPENSE'];
+    }
+
+    function isValidPaymentMethod(m) {
+      return m is string && m in ['CASH', 'CARD', 'TRANSFER', 'OTHER'];
+    }
+
+    function isValidReminderType(t) {
+      return t is string && t in ['ORDER_DUE', 'CUSTOMER_FOLLOW_UP', 'PAYMENT_DUE'];
+    }
+
+    function ownsBusiness(businessId) {
+      return isValidId(businessId) &&
+        exists(/databases/$(database)/documents/businesses/$(businessId)) &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid &&
+        exists(/databases/$(database)/documents/memberships/$(businessId + '_' + request.auth.uid)) &&
+        get(/databases/$(database)/documents/memberships/$(businessId + '_' + request.auth.uid)).data.userId == request.auth.uid &&
+        get(/databases/$(database)/documents/memberships/$(businessId + '_' + request.auth.uid)).data.status == 'ACTIVE';
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        isValidLanguage(data.preferredLanguage) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('activeBusinessId' in data) || isValidId(data.activeBusinessId)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBusiness(data) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        isValidBusinessType(data.businessType) &&
+        data.phone is string && data.phone.size() <= 30 &&
+        isValidCurrency(data.currency) &&
+        isValidLanguage(data.language) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMembership(data) {
+      return isValidId(data.businessId) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.role is string && data.role == 'OWNER' &&
+        data.status is string && data.status == 'ACTIVE' &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomer(data) {
+      return isValidId(data.businessId) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 30 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data) {
+      return isValidId(data.businessId) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 120 &&
+        data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000000 &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 1000000 &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000000 &&
+        data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.totalAmount + 0.01 &&
+        data.remainingAmount is number && data.remainingAmount >= 0 && data.remainingAmount <= data.totalAmount + 0.01 &&
+        isValidOrderStatus(data.status) &&
+        data.orderDateMillis is int && data.orderDateMillis > 0 &&
+        data.dueDateMillis is int && data.dueDateMillis > 0 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data) {
+      return isValidId(data.businessId) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidTransactionType(data.type) &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000000000 &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        data.transactionDateMillis is int && data.transactionDateMillis > 0 &&
+        (!('orderId' in data) || isValidId(data.orderId)) &&
+        (!('orderTitle' in data) || (data.orderTitle is string && data.orderTitle.size() <= 120)) &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 100)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 60)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReminder(data) {
+      return isValidId(data.businessId) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidReminderType(data.type) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.remindAtMillis is int && data.remindAtMillis > 0 &&
+        data.completed is bool &&
+        (!('orderId' in data) || isValidId(data.orderId)) &&
+        (!('customerId' in data) || isValidId(data.customerId)) &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 100)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'preferredLanguage', 'activeBusinessId', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'preferredLanguage', 'activeBusinessId', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /businesses/{businessId} {
+      allow get: if isSignedIn() && isValidId(businessId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(businessId) &&
+        incoming().keys().hasAll(['ownerId', 'name', 'businessType', 'phone', 'currency', 'language', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'businessType', 'phone', 'currency', 'language', 'createdAt', 'updatedAt']) &&
+        isValidBusiness(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(businessId) &&
+        isValidBusiness(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'businessType', 'phone', 'currency', 'language', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /memberships/{membershipId} {
+      allow get: if isSignedIn() && isValidId(membershipId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(membershipId) &&
+        incoming().keys().hasAll(['businessId', 'userId', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['businessId', 'userId', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        isValidMembership(incoming()) &&
+        membershipId == (incoming().businessId + '_' + request.auth.uid) &&
+        getAfter(/databases/$(database)/documents/businesses/$(incoming().businessId)).data.ownerId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+        isValidId(membershipId) &&
+        isValidMembership(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().businessId == existing().businessId &&
+        incoming().userId == existing().userId &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /customers/{customerId} {
+      allow get: if isSignedIn() && isValidId(customerId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(customerId) &&
+        incoming().keys().hasAll(['businessId', 'ownerId', 'name', 'phone', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['businessId', 'ownerId', 'name', 'phone', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidCustomer(incoming()) &&
+        ownsBusiness(incoming().businessId);
+
+      allow update: if isSignedIn() &&
+        isValidId(customerId) &&
+        isValidCustomer(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().businessId == existing().businessId &&
+        incoming().createdAt == existing().createdAt &&
+        ownsBusiness(existing().businessId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'notes', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        incoming().keys().hasAll([
+          'businessId', 'ownerId', 'customerId', 'customerName', 'serviceName',
+          'unitPrice', 'quantity', 'totalAmount', 'paidAmount', 'remainingAmount',
+          'status', 'orderDateMillis', 'dueDateMillis', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'businessId', 'ownerId', 'customerId', 'customerName', 'serviceName',
+          'unitPrice', 'quantity', 'totalAmount', 'paidAmount', 'remainingAmount',
+          'status', 'orderDateMillis', 'dueDateMillis', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOrder(incoming()) &&
+        ownsBusiness(incoming().businessId) &&
+        getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.businessId == incoming().businessId &&
+        getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.ownerId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().businessId == existing().businessId &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        ownsBusiness(existing().businessId) &&
+        existing().status != 'CANCELLED' && (
+          // Action 1: Active order edit or status transition
+          (existing().status in ['NEW', 'IN_PROGRESS'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerName', 'serviceName', 'unitPrice', 'quantity', 'totalAmount',
+              'paidAmount', 'remainingAmount', 'status', 'orderDateMillis', 'dueDateMillis',
+              'notes', 'updatedAt'
+            ])) ||
+          // Action 2: Completed order payment settlement or note update (status & terms locked)
+          (existing().status == 'COMPLETED' &&
+            incoming().status == 'COMPLETED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paidAmount', 'remainingAmount', 'notes', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if false;
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(transactionId) &&
+        incoming().keys().hasAll([
+          'businessId', 'ownerId', 'type', 'amount', 'paymentMethod',
+          'transactionDateMillis', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'businessId', 'ownerId', 'type', 'amount', 'paymentMethod',
+          'transactionDateMillis', 'orderId', 'orderTitle', 'customerName',
+          'category', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTransaction(incoming()) &&
+        ownsBusiness(incoming().businessId) &&
+        (!('orderId' in incoming()) || (
+          getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.businessId == incoming().businessId &&
+          getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.ownerId == request.auth.uid
+        ));
+
+      // Financial ledger entries are immutable once recorded to preserve cashflow audit integrity
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /reminders/{reminderId} {
+      allow get: if isSignedIn() && isValidId(reminderId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(reminderId) &&
+        incoming().keys().hasAll([
+          'businessId', 'ownerId', 'type', 'title', 'remindAtMillis',
+          'completed', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'businessId', 'ownerId', 'type', 'title', 'notes', 'remindAtMillis',
+          'completed', 'orderId', 'customerId', 'customerName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidReminder(incoming()) &&
+        ownsBusiness(incoming().businessId) &&
+        (!('orderId' in incoming()) || (
+          getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.businessId == incoming().businessId &&
+          getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.ownerId == request.auth.uid
+        )) &&
+        (!('customerId' in incoming()) || (
+          getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.businessId == incoming().businessId &&
+          getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.ownerId == request.auth.uid
+        ));
+
+      allow update: if isSignedIn() &&
+        isValidId(reminderId) &&
+        isValidReminder(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().businessId == existing().businessId &&
+        incoming().createdAt == existing().createdAt &&
+        ownsBusiness(existing().businessId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'title', 'notes', 'remindAtMillis', 'completed', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(reminderId) &&
+        existing().ownerId == request.auth.uid &&
+        ownsBusiness(existing().businessId);
+    }
+  }
+}
